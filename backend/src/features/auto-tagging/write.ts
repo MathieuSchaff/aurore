@@ -2,17 +2,23 @@
 // `features/products/write.service.ts create/updateProduct()`; same orchestrator as
 // the batch backfill, diverges only in I/O shape.
 
-import { and, eq, ne, sql } from 'drizzle-orm'
+import { and, eq, ne, notInArray, sql } from 'drizzle-orm'
 
 import type { DatabaseTransaction, DbOrTransaction } from '../../db/index'
 import { products, productTagLinks } from '../../db/schema'
 import { logger } from '../../lib/logger'
-import { loadAutoTagFetchBundle, ORCHESTRATOR_PRODUCT_COLUMNS } from './lib/fetch-auto-tag-bundle'
+import {
+  fetchStoredTagSlugsByProduct,
+  loadAutoTagFetchBundle,
+  ORCHESTRATOR_PRODUCT_COLUMNS,
+} from './lib/fetch-auto-tag-bundle'
+import type { OcclusionReviewReason } from './lib/occlusion-policy'
 import { type AutoTagFetchBundle, computeTagRowsForProduct } from './lib/orchestrator-input'
 
 interface WriteTagsResult {
   inserted: number
   detected: number
+  occlusionReview?: readonly OcclusionReviewReason[]
 }
 
 export async function writeTagsForProduct(
@@ -33,19 +39,27 @@ export async function writeTagsForProduct(
   // loaded once, skipping the per-product read of the corpus-global certs
   // and tag-defs.
   const resolvedBundle = bundle ?? (await loadAutoTagFetchBundle([productId], database))
-  // Unknown slugs (missing `product_tags_defs` row) are silently dropped here, so the
-  // runtime path stays resilient when orchestrator rules ship before the seed catches up.
-  const { pairs, rows: resolved } = computeTagRowsForProduct(product, resolvedBundle)
-  const rows = resolved.map((r) => ({
-    productId: product.id,
-    productTagId: r.tagId,
-    relevance: r.relevance,
-    source: r.source,
-  }))
-
   // Atomic replace so a shrunk INCI drops stale tags. Manual rows are preserved
-  // (separate CRUD path, must not be wiped by retag).
+  // (separate CRUD path, must not be wiped by retag)
   return database.transaction(async (tx) => {
+    // Read again inside the tx. An injected bundle can be older than a manual edit
+    const storedTags = await fetchStoredTagSlugsByProduct([product.id], tx)
+    // Unknown slugs (missing `product_tags_defs` row) are silently dropped here, so the
+    // runtime path stays resilient when orchestrator rules ship before the seed catches up
+    const {
+      pairs,
+      rows: resolved,
+      heldTagIds,
+      occlusionReview,
+    } = computeTagRowsForProduct(product, { ...resolvedBundle, ...storedTags })
+    const rows = resolved
+      .filter((row) => !heldTagIds.has(row.tagId))
+      .map((row) => ({
+        productId: product.id,
+        productTagId: row.tagId,
+        relevance: row.relevance,
+        source: row.source,
+      }))
     const [context] = await tx.execute<{ role: string }>(
       sql`SELECT coalesce(current_setting('app.role', true), '') AS role`
     )
@@ -54,7 +68,13 @@ export async function writeTagsForProduct(
     await tx.execute(sql`SELECT set_config('app.role', 'contributor', true)`)
     await tx
       .delete(productTagLinks)
-      .where(and(eq(productTagLinks.productId, product.id), ne(productTagLinks.source, 'manual')))
+      .where(
+        and(
+          eq(productTagLinks.productId, product.id),
+          ne(productTagLinks.source, 'manual'),
+          heldTagIds.size ? notInArray(productTagLinks.productTagId, [...heldTagIds]) : undefined
+        )
+      )
 
     // RETURNING counts actual inserts; this driver has no reliable count inside transactions
     const inserted =
@@ -69,7 +89,7 @@ export async function writeTagsForProduct(
           ).length
 
     await tx.execute(sql`SELECT set_config('app.role', ${context?.role ?? ''}, true)`)
-    return { inserted, detected: pairs.length }
+    return { inserted, detected: pairs.length, occlusionReview }
   })
 }
 

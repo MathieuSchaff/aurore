@@ -7,6 +7,7 @@ import { mapKindToContext } from '../../../lib/algo-derm-product-context'
 import { qualifyInciInput } from '../../../lib/inci-input-quality'
 import type { DetectAutoTagsOptions } from '../passes/algo-derm-detection'
 import { stripMarketingPreamble } from './ingredient-resolver'
+import { assessOcclusion } from './occlusion-policy'
 import type { OrchestratorInput, OrchestratorOptions } from './orchestrator-types'
 import type { PassContext } from './pass-types'
 
@@ -52,6 +53,7 @@ export function buildPassContext(
     brandCertifications: options.brandCertifications,
     hasInci,
     inputQuality,
+    occlusion: options.occlusion ?? assessOcclusion(product.inci),
     ingredients,
     normalizedIngredients,
     assessment,

@@ -51,20 +51,19 @@ const S = SKINCARE_PRODUCT_TAG_SLUGS
 
 describe('detectOcclusifTags', () => {
   test.each(['Butyrospermum Parkii Butter', 'Mangifera Indica Seed Butter'])(
-    'recognizes the canonical name of an already supported butter: %s',
+    'withholds occlusion for an unqualified whole butter: %s',
     (butter) => {
-      expect(detectOcclusifTags(`Aqua, Glycerin, ${butter}, Panthenol`)).toEqual([
-        S.OCCLUSIF,
-        S.STEP_OCCLUSIF,
+      expect(detectOcclusifTags(`Aqua, Glycerin, ${butter}, Panthenol`)).toEqual([])
+      expect(detectSemiOcclusif(`Aqua, Glycerin, ${butter}, Dimethicone`, 'serum')).toEqual([
+        S.SEMI_OCCLUSIF,
       ])
-      expect(detectSemiOcclusif(`Aqua, Glycerin, ${butter}, Dimethicone`, 'serum')).toEqual([])
       expect(detectOcclusifTags(`${fillerIngredients(8)}, ${butter}`)).toEqual([])
     }
   )
 
-  test('petrolatum in top 8 → occlusif tags', () => {
+  test('withholds occlusion when only petrolatum position is known', () => {
     const tags = detectOcclusifTags('Aqua, Petrolatum, Glycerin')
-    expect(tags.length).toBeGreaterThan(0)
+    expect(tags).toEqual([])
   })
 
   test('petrolatum past position 8 → not flagged (texture emollient)', () => {
@@ -101,14 +100,20 @@ describe('detectSemiOcclusif', () => {
   })
 
   test('mutex with occlusif: petrolatum top 8 + squalane top 5 → not semi-occlusif', () => {
-    // True film-former wins. Petrolatum at pos 2, squalane at pos 4: occlusif
-    // is functionally accurate, semi-occlusif would dilute the distinction.
+    // Missing effect evidence does not authorize a weaker classification
     const tags = detectSemiOcclusif(
       'Aqua, Petrolatum, Glycerin, Squalane, Tocopherol',
       'moisturizer'
     )
     expect(tags).toEqual([])
   })
+
+  test.each(['White Petrolatum', 'Beeswax/Cera Alba', 'Hydrogenated Lanolin'])(
+    'occlusive label variant %s also blocks semi-occlusif',
+    (label) => {
+      expect(detectSemiOcclusif(`Aqua, ${label}, Glycerin, Squalane`, 'moisturizer')).toEqual([])
+    }
+  )
 
   test('squalene (animal sebum lipid) does not match squalane substring', () => {
     // Cosmetic-grade `squalane` is the saturated form; `squalene` is animal-

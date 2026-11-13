@@ -7,6 +7,7 @@
 import type { AutoTagRelevance } from '../../orchestrator'
 
 export interface ReconcileProductState {
+  heldTagIds?: ReadonlySet<string>
   // tagId to relevance the orchestrator wants persisted (kernel `rows`).
   want: ReadonlyMap<string, AutoTagRelevance>
   // tagId to relevance currently stored with source != 'manual'.
@@ -29,6 +30,7 @@ export function diffReconcileProduct(state: ReconcileProductState): ReconcilePro
   const relChanges: { tagId: string; from: string; to: AutoTagRelevance }[] = []
 
   for (const [tagId, wantedRel] of state.want) {
+    if (state.heldTagIds?.has(tagId)) continue
     const storedRel = state.stored.get(tagId)
     if (storedRel === undefined) {
       // A manual row on the PK makes the insert a no-op (onConflictDoNothing
@@ -40,7 +42,7 @@ export function diffReconcileProduct(state: ReconcileProductState): ReconcilePro
     }
   }
   for (const tagId of state.stored.keys()) {
-    if (!state.want.has(tagId)) deletes.push(tagId)
+    if (!state.want.has(tagId) && !state.heldTagIds?.has(tagId)) deletes.push(tagId)
   }
   return { inserts, manualShadowed, deletes, relChanges }
 }

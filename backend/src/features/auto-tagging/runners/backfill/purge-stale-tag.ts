@@ -42,7 +42,8 @@ async function main() {
   const stale: string[] = []
   const staleSlugs: string[] = []
   for (const p of prods) {
-    const { rows } = computeTagRowsForProduct(p, bundle)
+    const { rows, heldTagIds } = computeTagRowsForProduct(p, bundle)
+    if (heldTagIds.has(tagRow.id)) continue
     if (!rows.some((r) => r.tagSlug === TAG)) {
       stale.push(p.id)
       staleSlugs.push(p.slug)

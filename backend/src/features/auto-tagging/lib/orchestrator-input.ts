@@ -6,9 +6,10 @@
 
 import type { ProductCategory, ProductKind, ProductTexture } from '@aurore/shared'
 
-import { detectAllAutoTags } from '../orchestrator'
+import { detectAllAutoTags, isAutoTagEligibleCategory } from '../orchestrator'
 import type { BrandCertificationLookup } from '../passes/brand-cert-detection'
 import type { PercentClaimEvidence } from '../passes/percent-claim-detection'
+import { assessOcclusion, type OcclusionReviewReason } from './occlusion-policy'
 import type { OrchestratorInput, OrchestratorOptions } from './orchestrator-types'
 import type { AutoTagPair } from './pass-types'
 import { type ResolvedTagRow, resolveTagRows } from './resolve-tag-rows'
@@ -48,6 +49,8 @@ export function buildOrchestratorInput(
 // Everything a DB-backed caller needs beyond the product row itself.
 // Loaded by lib/fetch-auto-tag-bundle.ts.
 export interface AutoTagFetchBundle {
+  manualTagSlugsByProduct?: ReadonlyMap<string, readonly string[]>
+  storedTagSlugsByProduct?: ReadonlyMap<string, readonly string[]>
   brandCertifications: BrandCertificationLookup
   tagSlugToInfo: Map<string, { id: string; tagType: string }>
   percentClaimsByProduct: Map<string, PercentClaimEvidence[]>
@@ -62,6 +65,8 @@ export interface ComputedTagRows {
   pairs: AutoTagPair[]
   rows: ResolvedTagRow[]
   withheld: boolean
+  heldTagIds: ReadonlySet<string>
+  occlusionReview: readonly OcclusionReviewReason[]
 }
 
 // Detection kernel for DB-backed callers: builds input, runs detect, then applies the persist
@@ -71,15 +76,27 @@ export interface ComputedTagRows {
 export function computeTagRowsForProduct(
   product: AutoTagProductRow,
   bundle: AutoTagFetchBundle,
-  options: Omit<OrchestratorOptions, 'brandCertifications'> = {}
+  options: Omit<OrchestratorOptions, 'brandCertifications' | 'occlusion'> = {}
 ): ComputedTagRows {
+  if (!isAutoTagEligibleCategory(product.category)) {
+    return { pairs: [], rows: [], withheld: false, heldTagIds: new Set(), occlusionReview: [] }
+  }
+  const occlusion = assessOcclusion(product.inci, {
+    storedTagSlugs: bundle.storedTagSlugsByProduct?.get(product.id),
+    manualTagSlugs: bundle.manualTagSlugsByProduct?.get(product.id),
+  })
   const pairs = detectAllAutoTags(
     buildOrchestratorInput(product, {
       percentClaims: bundle.percentClaimsByProduct.get(product.id) ?? [],
       knownConcentrations: bundle.knownConcentrationsByProduct.get(product.id),
     }),
-    { ...options, brandCertifications: bundle.brandCertifications }
+    { ...options, occlusion, brandCertifications: bundle.brandCertifications }
   )
   const { rows, withheld } = resolveTagRows(pairs, product, bundle.tagSlugToInfo)
-  return { pairs, rows, withheld }
+  const heldTagIds = new Set<string>()
+  for (const slug of occlusion.heldSlugs) {
+    const tag = bundle.tagSlugToInfo.get(slug)
+    if (tag) heldTagIds.add(tag.id)
+  }
+  return { pairs, rows, withheld, heldTagIds, occlusionReview: occlusion.reasons }
 }

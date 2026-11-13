@@ -8,6 +8,7 @@ import { and, eq, inArray, ne } from 'drizzle-orm'
 import { db } from '../../../../db'
 import { productTagLinks } from '../../../../db/schema'
 import { loadAutoTagFetchBundle } from '../../lib/fetch-auto-tag-bundle'
+import type { OcclusionReviewReason } from '../../lib/occlusion-policy'
 import { computeTagRowsForProduct } from '../../lib/orchestrator-input'
 import { fetchEligibleProducts } from '../audit/db'
 import { exitOnError, parseIntEnv, parseWriteSlugArgs } from '../cli-args'
@@ -87,6 +88,7 @@ async function main() {
     manualByProduct.set(r.productId, s)
   }
 
+  const occlusionReviews: OcclusionReviewReason[] = []
   let netInsert = 0
   let manualShadowed = 0
   let netDelete = 0
@@ -98,8 +100,10 @@ async function main() {
   for (const p of prods) {
     // Same kernel as the writers: withholds eczema-atopie, drops domain-ineligible
     // types, so the parity delta matches exactly what would be persisted.
-    const { rows } = computeTagRowsForProduct(p, bundle)
+    const { rows, heldTagIds, occlusionReview } = computeTagRowsForProduct(p, bundle)
+    occlusionReviews.push(...occlusionReview)
     const diff = diffReconcileProduct({
+      heldTagIds,
       want: new Map(rows.map((r) => [r.tagId, r.relevance])),
       stored: storedByProduct.get(p.id) ?? new Map(),
       manual: manualByProduct.get(p.id) ?? new Set(),
@@ -123,6 +127,7 @@ async function main() {
     }
   }
 
+  reportOcclusionReviews(occlusionReviews)
   console.log(`   net inserts       : ${netInsert}`)
   console.log(`   manual-shadowed   : ${manualShadowed}`)
   console.log(`   net deletes       : ${netDelete}`)
@@ -147,6 +152,12 @@ async function main() {
   }
   console.log('Run with --write to apply (manual rows are never touched).')
   process.exit(0)
+}
+
+function reportOcclusionReviews(reasons: readonly OcclusionReviewReason[]): void {
+  const counts = new Map<OcclusionReviewReason, number>()
+  for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1)
+  for (const [reason, count] of counts) console.log(`   ${reason}: ${count}`)
 }
 
 main().catch(exitOnError)

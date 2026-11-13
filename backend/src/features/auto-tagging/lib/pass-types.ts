@@ -10,6 +10,7 @@ import type { InciInputQuality } from '../../../lib/inci-input-quality'
 import type { DetectAutoTagsOptions } from '../passes/algo-derm-detection'
 import type { BrandCertificationLookup } from '../passes/brand-cert-detection'
 import type { PercentClaimEvidence } from '../passes/percent-claim-detection'
+import type { OcclusionDecision } from './occlusion-policy'
 
 // The shared TagSource vocabulary minus 'manual' (emitted only by the
 // persistence layer, never the orchestrator). Derived so the two cannot drift.
@@ -59,6 +60,7 @@ export interface AutoTagPair {
 
 // Built once per product; hoisted INCI work shared across every pass.
 export interface PassContext {
+  readonly occlusion: OcclusionDecision
   readonly inci: string | null | undefined
   readonly kind: ProductKind
   readonly category: string

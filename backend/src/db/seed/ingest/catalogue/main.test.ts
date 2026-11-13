@@ -543,7 +543,7 @@ describe('catalogue ingest INCI preservation', () => {
     }
   })
 
-  it('retains order, optional pigments and botanical water while recognizing canonical butter', async () => {
+  it('retains order, optional pigments and botanical water without inferring butter occlusion', async () => {
     await testDb.insert(productTagTypes).values(productTagData)
     const owner = await createTestAdminUser()
     const alphabetical =
@@ -595,7 +595,8 @@ describe('catalogue ingest INCI preservation', () => {
       expect(product('Botanical Water Serum').inci).toBe(water)
       expect(tagsFor('Botanical Water Serum')).toContain('texture-legere')
       for (const name of ['Canonical Butter Serum', 'Alias Butter Serum']) {
-        expect(tagsFor(name)).toEqual(expect.arrayContaining(['occlusif', 'step-occlusif']))
+        expect(tagsFor(name)).not.toContain('occlusif')
+        expect(tagsFor(name)).not.toContain('step-occlusif')
         expect(tagsFor(name)).not.toContain('semi-occlusif')
       }
       const updated = await testDb.transaction((tx) =>

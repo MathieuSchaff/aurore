@@ -122,9 +122,9 @@ function namePass(
 // pinned by the orchestrator parity test. `peauNormalePass` is not here: it runs last
 // and reads `prior` (own file).
 export const FORMULA_PASSES: readonly Pass[] = [
-  formulaPass('formula:occlusif', (c) => detectOcclusifTags(c.inci, c.normalizedIngredients)),
+  formulaPass('formula:occlusif', (c) => detectOcclusifTags(c.inci, c.occlusion)),
   formulaPass('formula:semi-occlusif', (c) =>
-    detectSemiOcclusif(c.inci, c.kind, c.normalizedIngredients)
+    detectSemiOcclusif(c.inci, c.kind, c.normalizedIngredients, c.occlusion)
   ),
   formulaPass('formula:solaire', (c) =>
     detectSolaireTags(c.inci, c.kind, c.category, c.normalizedIngredients)

@@ -7,6 +7,7 @@ import type { ProductKind, ProductTexture } from '@aurore/shared'
 
 import type { BrandCertificationLookup } from '../passes/brand-cert-detection'
 import type { PercentClaimEvidence } from '../passes/percent-claim-detection'
+import type { OcclusionDecision } from './occlusion-policy'
 
 export interface OrchestratorInput {
   inci: string | null | undefined
@@ -33,6 +34,8 @@ export interface OrchestratorInput {
 }
 
 export interface OrchestratorOptions {
+  // Set by computeTagRowsForProduct, which reads the held slugs of the same decision
+  occlusion?: OcclusionDecision
   // Forwarded to `detectAutoTags`. See DetectAutoTagsOptions.
   confOverride?: number
   includeDropped?: boolean

@@ -2,13 +2,11 @@ import type { ProductKind } from '@aurore/shared'
 import { SKINCARE_PRODUCT_TAG_SLUGS, type SkincareProductTagSlug } from '@aurore/shared'
 
 import { resolveIngredients } from '../../lib/ingredient-resolver'
+import { assessOcclusion, type OcclusionDecision } from '../../lib/occlusion-policy'
 
 const S = SKINCARE_PRODUCT_TAG_SLUGS
 
-// True occlusives form a physical barrier; clinically relevant only when at
-// meaningful concentration (top 8 INCI). Squalane / dimethicone are excluded:
-// they are semi-occlusive emollients, not film-formers.
-
+// These candidates still veto a weaker classification while their effect awaits review
 const OCCLUSIVE_PATTERNS = [
   'petrolatum',
   'vaseline',
@@ -24,28 +22,15 @@ const OCCLUSIVE_PATTERNS = [
   'cera alba',
   'carnauba wax',
   'candelilla wax',
-  'shea butter', // butyrospermum parkii, semi-occlusive at high concentration
-  'butyrospermum parkii butter',
-  'mango butter', // mangifera indica seed butter
-  'mangifera indica seed butter',
 ]
 
 const OCCLUSIVE_POSITION_CAP = 8
 
 export function detectOcclusifTags(
   inci: string | null | undefined,
-  hoistedIngredients?: readonly string[]
+  occlusion: OcclusionDecision = assessOcclusion(inci)
 ): SkincareProductTagSlug[] {
-  const ingredients = resolveIngredients(inci, hoistedIngredients)
-  if (ingredients.length === 0) return []
-  const limit = Math.min(ingredients.length, OCCLUSIVE_POSITION_CAP)
-
-  for (let i = 0; i < limit; i++) {
-    if (OCCLUSIVE_PATTERNS.some((p) => ingredients[i].includes(p))) {
-      return [S.OCCLUSIF, S.STEP_OCCLUSIF]
-    }
-  }
-  return []
+  return occlusion.tags
 }
 
 // Emollient occlusion (TEWL reduction without forming an impermeable film).
@@ -72,24 +57,34 @@ const SEMI_OCCLUSIF_RINSE_OFF_KINDS = new Set<ProductKind>([
 export function detectSemiOcclusif(
   inci: string | null | undefined,
   kind: ProductKind,
-  hoistedIngredients?: readonly string[]
+  hoistedIngredients?: readonly string[],
+  occlusion: OcclusionDecision = assessOcclusion(inci)
 ): SkincareProductTagSlug[] {
-  if (SEMI_OCCLUSIF_RINSE_OFF_KINDS.has(kind)) return []
+  if (isSemiOcclusifRuledOut(occlusion, kind)) return []
   const ingredients = resolveIngredients(inci, hoistedIngredients)
   if (ingredients.length === 0) return []
+  if (hasLeadingOcclusive(ingredients)) return []
+  return hasLeadingSemiOcclusive(ingredients) ? [S.SEMI_OCCLUSIF] : []
+}
 
-  // Mutex with occlusif: a petrolatum-led formula is functionally occlusif even if
-  // squalane sits at pos 4; emitting both would blur the semantic split.
-  const occlusifLimit = Math.min(ingredients.length, OCCLUSIVE_POSITION_CAP)
-  for (let i = 0; i < occlusifLimit; i++) {
-    if (OCCLUSIVE_PATTERNS.some((p) => ingredients[i].includes(p))) return []
+// A qualified usage beats the kind default: a mask the maker says to leave on can be semi-occlusif
+function isSemiOcclusifRuledOut(occlusion: OcclusionDecision, kind: ProductKind): boolean {
+  if (occlusion.heldSlugs.includes(S.SEMI_OCCLUSIF) || occlusion.tags.includes(S.OCCLUSIF)) {
+    return true
   }
+  if (occlusion.usageMode) return occlusion.usageMode === 'rinse-off'
+  return SEMI_OCCLUSIF_RINSE_OFF_KINDS.has(kind)
+}
 
-  const limit = Math.min(ingredients.length, SEMI_OCCLUSIF_POSITION_CAP)
-  for (let i = 0; i < limit; i++) {
-    if (SEMI_OCCLUSIF_PATTERNS.some((p) => ingredients[i].includes(p))) {
-      return [S.SEMI_OCCLUSIF]
-    }
-  }
-  return []
+// Do not downgrade an unqualified occlusive candidate to a weaker effect
+function hasLeadingOcclusive(ingredients: readonly string[]): boolean {
+  return ingredients
+    .slice(0, OCCLUSIVE_POSITION_CAP)
+    .some((ingredient) => OCCLUSIVE_PATTERNS.some((pattern) => ingredient.includes(pattern)))
+}
+
+function hasLeadingSemiOcclusive(ingredients: readonly string[]): boolean {
+  return ingredients
+    .slice(0, SEMI_OCCLUSIF_POSITION_CAP)
+    .some((ingredient) => SEMI_OCCLUSIF_PATTERNS.some((pattern) => ingredient.includes(pattern)))
 }

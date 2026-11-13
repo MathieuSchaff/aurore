@@ -14,6 +14,9 @@ import { testDb } from '../../../tests/db.test.config'
 import { cleanDatabase } from '../../../tests/helpers/db-cleaner'
 import { createTestUser } from '../../../tests/helpers/test-factories'
 import { addTagToProduct, removeTagFromProduct } from '../../product-tags/service'
+import { loadAutoTagFetchBundle } from '../lib/fetch-auto-tag-bundle'
+import { computeTagRowsForProduct } from '../lib/orchestrator-input'
+import { diffReconcileProduct } from '../runners/backfill/reconcile-diff'
 import { writeTagsForProduct } from '../write'
 import { createAutoTagProduct, getTagDefBySlug, getTagLinks } from './db-helpers'
 
@@ -27,6 +30,94 @@ describe('writeTagsForProduct: manual row shadows an auto slug emitted again', (
   beforeEach(async () => {
     await cleanDatabase()
     await testDb.insert(productTagTypes).values(productTagData)
+  })
+
+  it('preserves a manual occlusive effect without adding semi-occlusion or a finishing step', async () => {
+    const user = await createTestUser()
+    const product = await createAutoTagProduct(user.id, {
+      name: 'Curated Occlusion Cream',
+      inci: 'Aqua, Squalane, Glycerin, Panthenol',
+    })
+    const occlusive = await getTagDefBySlug('occlusif')
+    const semi = await getTagDefBySlug('semi-occlusif')
+    const step = await getTagDefBySlug('step-occlusif')
+    await testDb.transaction((tx) => removeTagFromProduct(tx, product.id, semi.id))
+    const staleBundle = await loadAutoTagFetchBundle([product.id], testDb)
+    await testDb.transaction((tx) => addTagToProduct(tx, product.id, occlusive.id, 'primary'))
+    const before = await getTagLinks(product.id, occlusive.id)
+
+    const result = await testDb.transaction((tx) =>
+      writeTagsForProduct(product.id, tx, staleBundle)
+    )
+
+    expect(await getTagLinks(product.id, occlusive.id)).toEqual(before)
+    expect(await getTagLinks(product.id, semi.id)).toEqual([])
+    expect(await getTagLinks(product.id, step.id)).toEqual([])
+    expect(result.occlusionReview).toEqual(['manual-occlusion-review'])
+  })
+
+  it('retains a conflicting manual family and held auto rows in both plan and persistence', async () => {
+    const user = await createTestUser()
+    const product = await createAutoTagProduct(user.id, {
+      name: 'Manual Conflict Cream',
+      inci: 'Aqua, Glycerin, Butyrospermum Parkii Butter, Panthenol',
+    })
+    const occlusive = await getTagDefBySlug('occlusif')
+    const semi = await getTagDefBySlug('semi-occlusif')
+    const step = await getTagDefBySlug('step-occlusif')
+    await testDb.transaction((tx) => addTagToProduct(tx, product.id, semi.id, 'primary'))
+    await testDb.transaction((tx) => addTagToProduct(tx, product.id, step.id, 'secondary'))
+    await testDb.insert(productTagLinks).values({
+      productId: product.id,
+      productTagId: occlusive.id,
+      relevance: 'primary',
+      source: 'formula',
+    })
+    const before = await getTagLinks(product.id, occlusive.id)
+    const manualBefore = await getTagLinks(product.id, semi.id)
+    const stepBefore = await getTagLinks(product.id, step.id)
+    const bundle = await loadAutoTagFetchBundle([product.id], testDb)
+    const { rows, heldTagIds, occlusionReview } = computeTagRowsForProduct(product, bundle)
+    const diff = diffReconcileProduct({
+      want: new Map(rows.map((row) => [row.tagId, row.relevance])),
+      stored: new Map([[occlusive.id, 'primary']]),
+      manual: new Set([semi.id, step.id]),
+      heldTagIds,
+    })
+    expect(occlusionReview).toEqual(['manual-occlusion-review'])
+    expect(diff.deletes).toEqual([])
+    expect(diff.relChanges).toEqual([])
+
+    await testDb.transaction((tx) => writeTagsForProduct(product.id, tx))
+    expect(await getTagLinks(product.id, occlusive.id)).toEqual(before)
+    expect(await getTagLinks(product.id, semi.id)).toEqual(manualBefore)
+    expect(await getTagLinks(product.id, step.id)).toEqual(stepBefore)
+  })
+
+  it('holds historical auto occlusion when effect evidence is missing', async () => {
+    const user = await createTestUser()
+    const product = await createAutoTagProduct(user.id, {
+      name: 'Historical Butter Cream',
+      inci: 'Aqua, Glycerin, Butyrospermum Parkii Butter, Squalane',
+    })
+    const occlusive = await getTagDefBySlug('occlusif')
+    const step = await getTagDefBySlug('step-occlusif')
+    const semi = await getTagDefBySlug('semi-occlusif')
+    await testDb.transaction((tx) => removeTagFromProduct(tx, product.id, semi.id))
+    for (const tag of [occlusive, step]) {
+      await testDb.insert(productTagLinks).values({
+        productId: product.id,
+        productTagId: tag.id,
+        relevance: 'primary',
+        source: 'formula',
+      })
+    }
+    const before = await getTagLinks(product.id, occlusive.id)
+    const stepBefore = await getTagLinks(product.id, step.id)
+    await testDb.transaction((tx) => writeTagsForProduct(product.id, tx))
+    expect(await getTagLinks(product.id, semi.id)).toEqual([])
+    expect(await getTagLinks(product.id, occlusive.id)).toEqual(before)
+    expect(await getTagLinks(product.id, step.id)).toEqual(stepBefore)
   })
 
   it('keeps the manual row and skips the competing auto insert on overlap', async () => {

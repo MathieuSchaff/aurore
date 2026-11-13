@@ -36,6 +36,19 @@ const makeBundle = (over: Partial<AutoTagFetchBundle> = {}): AutoTagFetchBundle 
 })
 
 describe('orchestrator-input: input-assembly seam', () => {
+  it('does not retain automatic occlusion outside eligible product domains', () => {
+    const result = computeTagRowsForProduct(
+      { ...baseFields, id: 'p1', category: 'haircare', kind: 'shampoo' },
+      makeBundle({
+        tagSlugToInfo: new Map([[S.OCCLUSIF, { id: 'occlusive-id', tagType: 'skin-effect' }]]),
+        storedTagSlugsByProduct: new Map([['p1', [S.OCCLUSIF]]]),
+      })
+    )
+    expect(result.rows).toEqual([])
+    expect([...result.heldTagIds]).toEqual([])
+    expect(result.occlusionReview).toEqual([])
+  })
+
   it('threads texture into detection (texture-from-field fires only via the field)', () => {
     const withTexture = detectAllAutoTags(buildOrchestratorInput({ ...baseFields, texture: 'gel' }))
     expect(withTexture.map((p) => p.tagSlug)).toContain(S.TEXTURE_GEL)
