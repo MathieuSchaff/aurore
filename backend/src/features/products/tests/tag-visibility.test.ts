@@ -12,9 +12,77 @@ import {
 import { createComparison, getEnrichedComparison } from '../../product-comparisons/service'
 import { createProductTag } from '../../product-tags/service'
 import { createUserProduct, getUserProducts } from '../../user-products/service'
-import { getFilterOptions, listProducts, listVisibleProductTags } from '../service'
+import {
+  getFilterOptions,
+  getProductFullBySlug,
+  listProducts,
+  listVisibleProductTags,
+  readProductDetailPage,
+} from '../service'
 
 setupDbTests()
+
+it('shows only manual occlusion on product pages and in catalogue filters', async () => {
+  const user = await createTestUser()
+  const automatic = await createTestProduct(user.id, { name: 'Automatic occlusion' })
+  const manual = await createTestProduct(user.id, { name: 'Manual occlusion' })
+  const { occlusion, richTexture } = await testDb.transaction(async (tx) => ({
+    occlusion: await createProductTag(tx, {
+      slug: 'occlusif',
+      label: 'Occlusif',
+      tagType: 'skin_effect',
+    }),
+    richTexture: await createProductTag(tx, {
+      slug: 'texture-riche',
+      label: 'Texture riche',
+      tagType: 'sensation',
+    }),
+  }))
+  await testDb.insert(productTagLinks).values([
+    {
+      productId: automatic.id,
+      productTagId: occlusion.id,
+      source: 'formula',
+      relevance: 'primary',
+    },
+    { productId: manual.id, productTagId: occlusion.id, source: 'manual', relevance: 'primary' },
+    {
+      productId: automatic.id,
+      productTagId: richTexture.id,
+      source: 'formula',
+      relevance: 'primary',
+    },
+  ])
+
+  const filter = { category: 'skincare', page: 1, limit: 20, skin_effect: 'occlusif' } as const
+  const filtered = await listProducts(filter, testDb)
+  expect(filtered.items.map((product) => product.id)).toEqual([manual.id])
+  expect(filtered.items[0]?.tags.map((tag) => tag.slug)).toContain('occlusif')
+  const catalogue = await listProducts({ category: 'skincare', page: 1, limit: 20 }, testDb)
+  const automaticCard = catalogue.items.find((product) => product.id === automatic.id)
+  expect(automaticCard?.tags.map((tag) => tag.slug)).not.toContain('occlusif')
+  expect(automaticCard?.tags.map((tag) => tag.slug)).toContain('texture-riche')
+  const { tagCounts } = await getFilterOptions(testDb, 'skincare')
+  expect(tagCounts.occlusif).toBe(1)
+  expect(tagCounts['texture-riche']).toBe(1)
+
+  const automaticPage = await readProductDetailPage(testDb, {
+    viewerId: null,
+    slug: automatic.slug,
+  })
+  expect(automaticPage.product.tags.map((tag) => tag.tagSlug)).not.toContain('occlusif')
+  expect(automaticPage.product.tags.map((tag) => tag.tagSlug)).toContain('texture-riche')
+  const manualPage = await readProductDetailPage(testDb, { viewerId: null, slug: manual.slug })
+  expect(manualPage.product.tags.map((tag) => tag.tagSlug)).toContain('occlusif')
+  expect(
+    (await listVisibleProductTags(testDb, automatic.id)).map((tag) => tag.tagSlug)
+  ).not.toContain('occlusif')
+  expect((await listVisibleProductTags(testDb, manual.id)).map((tag) => tag.tagSlug)).toContain(
+    'occlusif'
+  )
+  const stored = await getProductFullBySlug(automatic.slug, testDb)
+  expect(stored.tags.find((tag) => tag.tagSlug === 'occlusif')?.source).toBe('formula')
+})
 
 describe.each([
   ['Parfum', 'sans-allergenes-parfumants'],

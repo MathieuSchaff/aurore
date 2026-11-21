@@ -6,6 +6,7 @@ import {
 
 import type { DatabaseTransaction, DbOrTransaction } from '../../db'
 import { logger } from '../../lib/logger'
+import { isAutomaticOcclusionTag } from '../../lib/product-tag-visibility'
 import { computeDermoScoreForLoadedProduct } from '../dermo-score/service'
 import { getDermoProfile, listPreferenceTargets } from '../profile/service'
 import { getShelfStatusByProductIds } from './catalog.service'
@@ -64,7 +65,10 @@ export async function readProductDetailPage(
   )
 
   return productDetailPageSchema.parse({
-    product,
+    product: {
+      ...product,
+      tags: product.tags.filter((tag) => !isAutomaticOcclusionTag(tag.tagSlug, tag.source)),
+    },
     userStatus,
     dermoProfile,
     assessment: dermoScore.data?.ok ? dermoScore.data.assessment : null,

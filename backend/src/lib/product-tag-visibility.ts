@@ -1,4 +1,4 @@
-import { isDisplayedProductTag } from '@aurore/shared'
+import { isDisplayedProductTag, SKINCARE_PRODUCT_TAG_SLUGS } from '@aurore/shared'
 
 import { sql } from 'drizzle-orm'
 
@@ -10,6 +10,7 @@ import {
   UNDISCLOSED_FRAGRANCE_PATTERN,
 } from './inci-facts'
 
+const { OCCLUSIF } = SKINCARE_PRODUCT_TAG_SLUGS
 const undisclosedAroma = new RegExp(UNDISCLOSED_AROMA_PATTERN, 'i')
 const aromaticAbsences = new Set([
   'sans-parfum',
@@ -31,13 +32,20 @@ export function isDisplayedProductTagLink(
   )
 }
 
+export function isAutomaticOcclusionTag(slug: string, source: string): boolean {
+  return slug === OCCLUSIF && source !== 'manual'
+}
+
 // Stored inferences must stop surfacing before a catalogue reconciliation
-export const visibleInferredTagCondition = sql`(
-  ${productTagLinks.source} <> 'algo-derm'
-  OR NOT (
-    (${productTagTypes.slug} = 'sans-allergenes-parfumants'
-      AND coalesce(${products.inci}, '') ~* ${UNDISCLOSED_FRAGRANCE_PATTERN})
-    OR (${productTagTypes.slug} IN ('sans-parfum', 'sans-allergenes-parfumants', 'sans-huiles-essentielles')
-      AND coalesce(${products.inci}, '') ~* ${UNDISCLOSED_AROMA_PATTERN})
+export const visibleInferredTagCondition = sql`
+  (${productTagTypes.slug} <> ${OCCLUSIF} OR ${productTagLinks.source} = 'manual')
+  AND (
+    ${productTagLinks.source} <> 'algo-derm'
+    OR NOT (
+      (${productTagTypes.slug} = 'sans-allergenes-parfumants'
+        AND coalesce(${products.inci}, '') ~* ${UNDISCLOSED_FRAGRANCE_PATTERN})
+      OR (${productTagTypes.slug} IN ('sans-parfum', 'sans-allergenes-parfumants', 'sans-huiles-essentielles')
+        AND coalesce(${products.inci}, '') ~* ${UNDISCLOSED_AROMA_PATTERN})
+    )
   )
-)`
+`
