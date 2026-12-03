@@ -50,7 +50,6 @@ export function buildOrchestratorInput(
 // Loaded by lib/fetch-auto-tag-bundle.ts.
 export interface AutoTagFetchBundle {
   manualTagSlugsByProduct?: ReadonlyMap<string, readonly string[]>
-  storedTagSlugsByProduct?: ReadonlyMap<string, readonly string[]>
   brandCertifications: BrandCertificationLookup
   tagSlugToInfo: Map<string, { id: string; tagType: string }>
   percentClaimsByProduct: Map<string, PercentClaimEvidence[]>
@@ -82,7 +81,6 @@ export function computeTagRowsForProduct(
     return { pairs: [], rows: [], withheld: false, heldTagIds: new Set(), occlusionReview: [] }
   }
   const occlusion = assessOcclusion(product.inci, {
-    storedTagSlugs: bundle.storedTagSlugsByProduct?.get(product.id),
     manualTagSlugs: bundle.manualTagSlugsByProduct?.get(product.id),
   })
   const pairs = detectAllAutoTags(

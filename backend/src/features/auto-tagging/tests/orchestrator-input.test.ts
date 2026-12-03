@@ -41,7 +41,7 @@ describe('orchestrator-input: input-assembly seam', () => {
       { ...baseFields, id: 'p1', category: 'haircare', kind: 'shampoo' },
       makeBundle({
         tagSlugToInfo: new Map([[S.OCCLUSIF, { id: 'occlusive-id', tagType: 'skin-effect' }]]),
-        storedTagSlugsByProduct: new Map([['p1', [S.OCCLUSIF]]]),
+        manualTagSlugsByProduct: new Map([['p1', [S.OCCLUSIF]]]),
       })
     )
     expect(result.rows).toEqual([])

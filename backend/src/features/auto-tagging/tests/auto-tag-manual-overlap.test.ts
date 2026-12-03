@@ -94,7 +94,7 @@ describe('writeTagsForProduct: manual row shadows an auto slug emitted again', (
     expect(await getTagLinks(product.id, step.id)).toEqual(stepBefore)
   })
 
-  it('holds historical auto occlusion when effect evidence is missing', async () => {
+  it('holds historical auto occlusion without blocking semi-occlusion', async () => {
     const user = await createTestUser()
     const product = await createAutoTagProduct(user.id, {
       name: 'Historical Butter Cream',
@@ -115,7 +115,9 @@ describe('writeTagsForProduct: manual row shadows an auto slug emitted again', (
     const before = await getTagLinks(product.id, occlusive.id)
     const stepBefore = await getTagLinks(product.id, step.id)
     await testDb.transaction((tx) => writeTagsForProduct(product.id, tx))
-    expect(await getTagLinks(product.id, semi.id)).toEqual([])
+    expect(await getTagLinks(product.id, semi.id)).toEqual([
+      expect.objectContaining({ source: 'formula' }),
+    ])
     expect(await getTagLinks(product.id, occlusive.id)).toEqual(before)
     expect(await getTagLinks(product.id, step.id)).toEqual(stepBefore)
   })

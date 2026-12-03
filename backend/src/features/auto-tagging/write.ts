@@ -8,7 +8,7 @@ import type { DatabaseTransaction, DbOrTransaction } from '../../db/index'
 import { products, productTagLinks } from '../../db/schema'
 import { logger } from '../../lib/logger'
 import {
-  fetchStoredTagSlugsByProduct,
+  fetchManualTagSlugsByProduct,
   loadAutoTagFetchBundle,
   ORCHESTRATOR_PRODUCT_COLUMNS,
 } from './lib/fetch-auto-tag-bundle'
@@ -43,7 +43,7 @@ export async function writeTagsForProduct(
   // (separate CRUD path, must not be wiped by retag)
   return database.transaction(async (tx) => {
     // Read again inside the tx. An injected bundle can be older than a manual edit
-    const storedTags = await fetchStoredTagSlugsByProduct([product.id], tx)
+    const manualTags = await fetchManualTagSlugsByProduct([product.id], tx)
     // Unknown slugs (missing `product_tags_defs` row) are silently dropped here, so the
     // runtime path stays resilient when orchestrator rules ship before the seed catches up
     const {
@@ -51,7 +51,7 @@ export async function writeTagsForProduct(
       rows: resolved,
       heldTagIds,
       occlusionReview,
-    } = computeTagRowsForProduct(product, { ...resolvedBundle, ...storedTags })
+    } = computeTagRowsForProduct(product, { ...resolvedBundle, ...manualTags })
     const rows = resolved
       .filter((row) => !heldTagIds.has(row.tagId))
       .map((row) => ({

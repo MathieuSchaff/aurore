@@ -15,7 +15,6 @@ export type OcclusionReviewReason =
 
 export interface OcclusionContext {
   manualTagSlugs?: readonly string[]
-  storedTagSlugs?: readonly string[]
   // A reviewed source applies only to this exact formula, never to an INCI substring
   qualification?: {
     inci: string
@@ -56,9 +55,10 @@ export function assessOcclusion(
   if (inputReasons.length) {
     return { tags: [], heldSlugs: FAMILY, reasons: inputReasons }
   }
-  const stored = new Set(context.storedTagSlugs)
-  const heldEffectSlugs =
-    stored.has(S.OCCLUSIF) || stored.has(S.STEP_OCCLUSIF) ? FAMILY : [S.OCCLUSIF, S.STEP_OCCLUSIF]
+  // Only a manual row holds `semi-occlusif`
+  // Old automatic `occlusif` rows come from the old rule on butters in the first 8 ingredients
+  // Proof of effect for one exact formula almost never exists, so they would block it forever
+  const heldEffectSlugs = [S.OCCLUSIF, S.STEP_OCCLUSIF]
   const mode = qualifiedUsageMode(inci, context)
   const proof = context.qualification
   if (!mode || !proof) {

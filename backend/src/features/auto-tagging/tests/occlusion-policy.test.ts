@@ -251,16 +251,9 @@ describe('qualified occlusion', () => {
     expect(tags.filter((tag) => decision.heldSlugs.includes(tag.tagSlug))).toEqual([])
   })
 
-  it('releases a historical hold only after applicable evidence is supplied', () => {
-    const storedTagSlugs = ['occlusif', 'step-occlusif']
+  it('releases the occlusion hold once applicable evidence is supplied', () => {
     expect(
-      detectSemiOcclusif(INCI, 'moisturizer', undefined, assessOcclusion(INCI, { storedTagSlugs }))
-    ).toEqual([])
-    expect(
-      assessOcclusion(INCI, {
-        ...proof({ finishingStepSource: 'fixture:finishing-instructions' }),
-        storedTagSlugs,
-      })
+      assessOcclusion(INCI, proof({ finishingStepSource: 'fixture:finishing-instructions' }))
     ).toEqual({
       tags: ['occlusif', 'step-occlusif'],
       heldSlugs: [],

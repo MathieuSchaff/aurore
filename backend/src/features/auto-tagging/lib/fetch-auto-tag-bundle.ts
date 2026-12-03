@@ -1,9 +1,9 @@
 // Batch-loads the AutoTagFetchBundle (brand certs, tag defs, percent claims, known
-// concentrations, stored tag slugs) for a set of products. One loader for intake and the
+// concentrations, manual tag slugs) for a set of products. One loader for intake and the
 // batch runners so the fetch set cannot drift per caller (brand certs used to be fetched 4x,
 // two callers missed inputs)
 
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 
 import type { DbOrTransaction } from '../../../db'
 import { brandCertifications, products, productTagLinks, productTagTypes } from '../../../db/schema'
@@ -51,46 +51,36 @@ export async function loadAutoTagFetchBundle(
   const percentClaimsByProduct = await fetchPercentClaimsByProduct(productIds, database)
   const knownConcentrationsByProduct = await fetchKnownConcentrationsByProduct(productIds, database)
   const tagSlugToInfo = await loadTagSlugToInfo(database)
-  const { storedTagSlugsByProduct, manualTagSlugsByProduct } = await fetchStoredTagSlugsByProduct(
-    productIds,
-    database
-  )
+  const { manualTagSlugsByProduct } = await fetchManualTagSlugsByProduct(productIds, database)
 
   return {
     brandCertifications: new Map(certRows.map((r) => [r.brandNormalized, r])),
     tagSlugToInfo,
     manualTagSlugsByProduct,
-    storedTagSlugsByProduct,
     percentClaimsByProduct,
     knownConcentrationsByProduct,
   }
 }
 
-export async function fetchStoredTagSlugsByProduct(
+export async function fetchManualTagSlugsByProduct(
   productIds: readonly string[],
   database: DbOrTransaction
-): Promise<{
-  storedTagSlugsByProduct: Map<string, string[]>
-  manualTagSlugsByProduct: Map<string, string[]>
-}> {
-  const storedRows = productIds.length
+): Promise<{ manualTagSlugsByProduct: Map<string, string[]> }> {
+  const manualRows = productIds.length
     ? await database
-        .select({
-          productId: productTagLinks.productId,
-          slug: productTagTypes.slug,
-          source: productTagLinks.source,
-        })
+        .select({ productId: productTagLinks.productId, slug: productTagTypes.slug })
         .from(productTagLinks)
         .innerJoin(productTagTypes, eq(productTagTypes.id, productTagLinks.productTagId))
-        .where(inArray(productTagLinks.productId, [...productIds]))
+        .where(
+          and(
+            inArray(productTagLinks.productId, [...productIds]),
+            eq(productTagLinks.source, 'manual')
+          )
+        )
     : []
-  const storedTagSlugsByProduct = new Map<string, string[]>()
   const manualTagSlugsByProduct = new Map<string, string[]>()
-  for (const row of storedRows) {
-    appendTo(storedTagSlugsByProduct, row.productId, row.slug)
-    if (row.source === 'manual') appendTo(manualTagSlugsByProduct, row.productId, row.slug)
-  }
-  return { storedTagSlugsByProduct, manualTagSlugsByProduct }
+  for (const row of manualRows) appendTo(manualTagSlugsByProduct, row.productId, row.slug)
+  return { manualTagSlugsByProduct }
 }
 
 function appendTo(map: Map<string, string[]>, key: string, value: string): void {
