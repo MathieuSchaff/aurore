@@ -11,6 +11,7 @@ import {
 } from '../../../tests/helpers/test-factories'
 import { createComparison, getEnrichedComparison } from '../../product-comparisons/service'
 import { createProductTag } from '../../product-tags/service'
+import { upsertTagPreference } from '../../profile/service'
 import { createUserProduct, getUserProducts } from '../../user-products/service'
 import {
   getFilterOptions,
@@ -80,6 +81,37 @@ it('shows only manual occlusion on product pages and in catalogue filters', asyn
   expect((await listVisibleProductTags(testDb, manual.id)).map((tag) => tag.tagSlug)).toContain(
     'occlusif'
   )
+
+  const comparison = await testDb.transaction((tx) =>
+    createComparison(user.id, { productIds: [automatic.id, manual.id] }, tx)
+  )
+  const compared = await testDb.transaction((tx) =>
+    getEnrichedComparison(user.id, comparison.id, tx)
+  )
+  const comparedTags = (id: string) =>
+    compared.products.find((product) => product.id === id)?.tags.map((tag) => tag.slug)
+  expect(comparedTags(automatic.id)).not.toContain('occlusif')
+  expect(comparedTags(manual.id)).toContain('occlusif')
+  await testDb.transaction(async (tx) => {
+    await createUserProduct(user.id, { productId: automatic.id, status: 'in_stock' }, tx)
+    await createUserProduct(user.id, { productId: manual.id, status: 'in_stock' }, tx)
+  })
+  const collection = await testDb.transaction((tx) => getUserProducts(user.id, tx))
+  const collectedTags = (id: string) =>
+    collection
+      .find((item) => item.product?.id === id)
+      ?.product?.productTagLinks.map((link) => link.productTag.slug)
+  expect(collectedTags(automatic.id)).not.toContain('occlusif')
+  expect(collectedTags(manual.id)).toContain('occlusif')
+
+  const preferring = { category: 'skincare', page: 1, limit: 20, apply_preferences: true } as const
+  await upsertTagPreference(testDb, user.id, { tagId: occlusion.id, stance: 'require' })
+  const required = await listProducts(preferring, testDb, user.id)
+  expect(required.items.map((product) => product.id)).toEqual([manual.id])
+  await upsertTagPreference(testDb, user.id, { tagId: occlusion.id, stance: 'exclude' })
+  const excluded = await listProducts(preferring, testDb, user.id)
+  expect(excluded.items.map((product) => product.id)).toEqual([automatic.id])
+
   const stored = await getProductFullBySlug(automatic.slug, testDb)
   expect(stored.tags.find((tag) => tag.tagSlug === 'occlusif')?.source).toBe('formula')
 })

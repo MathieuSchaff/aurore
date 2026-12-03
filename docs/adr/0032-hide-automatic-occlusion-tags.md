@@ -5,15 +5,17 @@ accepted: 2026-11-21
 
 # Visibilité du tag « Occlusif »
 
-Sur les fiches publiques et dans le catalogue, seuls les liens `occlusif` de source
-`manual` apparaissent et comptent pour le filtre « Résultat recherché ». Une URL
-qui sélectionne ce filtre renvoie elle aussi uniquement les produits portant le tag
-manuel. Le filtre est proposé quand au moins un produit du périmètre a ce tag manuel.
+Sur les fiches publiques, dans le catalogue, le comparateur et la collection, seuls
+les liens `occlusif` de source `manual` apparaissent et comptent pour le filtre
+« Résultat recherché ». Une URL qui sélectionne ce filtre renvoie elle aussi uniquement
+les produits portant le tag manuel. Le filtre est proposé quand au moins un produit du
+périmètre a ce tag manuel. Une préférence déclarée sur ce tag, recherché ou évité, ne
+s'applique elle aussi qu'au tag manuel.
 
 Le masquage s'applique à la lecture. Les attributions restent en base avec leur
 provenance et la lecture utilisée par l'édition reste complète. La portée est le tag
 d'effet cutané `occlusif`. Pour rétablir son affichage automatique, retirer le test
-de provenance des lectures publiques de la fiche et du catalogue.
+de provenance de la règle de visibilité, sous ses formes SQL et TypeScript.
 
 ## Texture et occlusion dans les études
 

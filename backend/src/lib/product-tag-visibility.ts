@@ -25,6 +25,7 @@ export function isDisplayedProductTagLink(
   inci: string | null | undefined
 ): boolean {
   if (!isDisplayedProductTag(slug, relevance)) return false
+  if (isAutomaticOcclusionTag(slug, source)) return false
   return !(
     source === 'algo-derm' &&
     ((slug === 'sans-allergenes-parfumants' && hasUndisclosedFragrance(inci)) ||
@@ -36,9 +37,12 @@ export function isAutomaticOcclusionTag(slug: string, source: string): boolean {
   return slug === OCCLUSIF && source !== 'manual'
 }
 
+// Automatic occlusif has no effect evidence (docs/adr/0032), not even to match a declared preference
+export const visibleOcclusionCondition = sql`(${productTagTypes.slug} <> ${OCCLUSIF} OR ${productTagLinks.source} = 'manual')`
+
 // Stored inferences must stop surfacing before a catalogue reconciliation
 export const visibleInferredTagCondition = sql`
-  (${productTagTypes.slug} <> ${OCCLUSIF} OR ${productTagLinks.source} = 'manual')
+  ${visibleOcclusionCondition}
   AND (
     ${productTagLinks.source} <> 'algo-derm'
     OR NOT (

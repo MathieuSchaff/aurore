@@ -9,6 +9,7 @@ import { userIngredientPreferences } from '../../db/schema/ingredients/user-ingr
 import { products } from '../../db/schema/products'
 import { productTagLinks, productTagTypes } from '../../db/schema/tags/tags'
 import { userTagPreferences } from '../../db/schema/tags/user-tag-preferences'
+import { visibleOcclusionCondition } from '../../lib/product-tag-visibility'
 
 export type DeclaredPreferences = {
   excludeKeys: string[]
@@ -128,10 +129,12 @@ export function declaredTargetHits(
         database
           .select({ one: sql`1` })
           .from(productTagLinks)
+          .innerJoin(productTagTypes, eq(productTagTypes.id, productTagLinks.productTagId))
           .where(
             and(
               eq(productTagLinks.productId, products.id),
-              inArray(productTagLinks.productTagId, tagIds)
+              inArray(productTagLinks.productTagId, tagIds),
+              visibleOcclusionCondition
             )
           )
       )
@@ -180,10 +183,12 @@ async function fetchTagMatches(itemIds: string[], tagIds: string[], database: Db
       tagId: productTagLinks.productTagId,
     })
     .from(productTagLinks)
+    .innerJoin(productTagTypes, eq(productTagTypes.id, productTagLinks.productTagId))
     .where(
       and(
         inArray(productTagLinks.productId, itemIds),
-        inArray(productTagLinks.productTagId, tagIds)
+        inArray(productTagLinks.productTagId, tagIds),
+        visibleOcclusionCondition
       )
     )
 }
