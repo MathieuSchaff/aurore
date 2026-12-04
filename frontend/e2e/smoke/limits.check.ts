@@ -42,6 +42,7 @@ try {
   const asset = document.body.match(/(?:src|href)="(\/assets\/[^"?]+\.js)"/)?.[1]
   assert(asset, 'The profile must serve the production build')
 
+  // Burst sizes follow the nginx burst values: assets stay under, pages and API go over
   const assetStatuses = await burst(asset, 6)
   assert(
     assetStatuses.every((status) => status === 200),
@@ -50,7 +51,7 @@ try {
   assert.equal((await get('/')).status, 200, 'Assets must not consume the page budget')
   assert.equal((await get('/api/health')).status, 200, 'Assets must not consume the API budget')
 
-  // The cheap favicon uses the page location without flooding the SSR renderer
+  // favicon.svg goes through the nginx page limit but costs nothing to render
   const pageStatuses = await burst('/favicon.svg', 4)
   assert(pageStatuses.includes(429), 'The page limit must remain active')
   assert.equal((await get(asset)).status, 200, 'Page throttling must not block assets')

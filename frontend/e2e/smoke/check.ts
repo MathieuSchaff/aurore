@@ -43,7 +43,7 @@ async function checkPublicPages(iteration: number) {
         await expect(page).toHaveURL(/\/products\/[^/?]+/)
         await waitForHydration(page)
       }
-      // A direct document load checks both SSR and the modules absent from the catalogue cache
+      // Load the product page directly: this checks SSR and the JS the catalogue page did not load
       await health.goto(new URL(href, base).href)
       await expect(page.locator('main h1')).toBeVisible()
       await page.setViewportSize({ width: 390, height: 844 })
