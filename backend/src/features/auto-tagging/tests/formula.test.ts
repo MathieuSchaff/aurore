@@ -108,12 +108,17 @@ describe('detectSemiOcclusif', () => {
     expect(tags).toEqual([])
   })
 
-  test.each(['White Petrolatum', 'Beeswax/Cera Alba', 'Carnauba Wax', 'Ozokerite'])(
-    'occlusive label variant %s also blocks semi-occlusif',
-    (label) => {
-      expect(detectSemiOcclusif(`Aqua, ${label}, Glycerin, Squalane`, 'moisturizer')).toEqual([])
-    }
-  )
+  test.each([
+    'White Petrolatum',
+    'Beeswax/Cera Alba',
+    'Carnauba Wax',
+    'Ozokerite',
+    'Synthetic Wax',
+    'Polyethylene',
+    'Synthetic Beeswax',
+  ])('occlusive label variant %s also blocks semi-occlusif', (label) => {
+    expect(detectSemiOcclusif(`Aqua, ${label}, Glycerin, Squalane`, 'moisturizer')).toEqual([])
+  })
 
   // Liquid oils and lanolin derivatives are not solid film formers, so they do not veto
   test.each(['Paraffinum Liquidum', 'Lanolin Alcohol', 'Hydrogenated Lanolin'])(
